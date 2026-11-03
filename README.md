@@ -2,7 +2,8 @@
 
 TypeScript library for TSPL raster label printing over BLE, for printers that meter writes with a credit channel.
 
-[![license](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
+[![npm](https://img.shields.io/npm/v/@slastra/tsplib)](https://www.npmjs.com/package/@slastra/tsplib)
+[![license](https://img.shields.io/npm/l/@slastra/tsplib)](./LICENSE)
 
 A TSPL job builder, 1-bit raster packing, and a Web Bluetooth transport. No dependencies, and no DOM in the core.
 
@@ -10,7 +11,7 @@ TSPL itself is an open, documented language, and plenty of code already speaks i
 
 ## Hardware
 
-Verified on a **Labeer Y43BT** over BLE, at 203 dpi (8 dots/mm), on 4 × 6 in stock: text, rasters, and a 1-dot checkerboard all print clean. A 60 KB full-width raster transfers in under 3 seconds.
+Verified on a **Labeer Y43BT** over BLE, at 203 dpi (8 dots/mm), on 4 × 6 in stock: text, rasters, and a 1-dot checkerboard all print clean. A 60 KB full-width raster transfers in under 3 seconds. [printrow](https://printrow.lastra.us) drives it through this library, from Chrome.
 
 The module advertises twice, as `Y43BT-XXXX` (classic Bluetooth) and `Y43BT-XXXX_LE`. Only the `_LE` one has the GATT services, so that is the one to pick in Chrome's chooser.
 
