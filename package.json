@@ -1,0 +1,66 @@
+{
+	"name": "@slastra/tsplib",
+	"version": "0.1.0",
+	"description": "TSPL raster label printing over BLE for printers that hide TSPL behind a credit-metered GATT channel (Labeer Y43BT and its white-label siblings). Job builder, 1-bit raster, and a Web Bluetooth transport.",
+	"keywords": [
+		"tspl",
+		"labeer",
+		"y43bt",
+		"thermal-printer",
+		"label-printer",
+		"shipping-label",
+		"bluetooth-printer",
+		"web-bluetooth",
+		"raster"
+	],
+	"homepage": "https://github.com/slastra/tsplib#readme",
+	"bugs": "https://github.com/slastra/tsplib/issues",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/slastra/tsplib.git"
+	},
+	"license": "MIT",
+	"author": "Shaun Lastra <shaun@lastra.us>",
+	"type": "module",
+	"sideEffects": false,
+	"files": [
+		"dist",
+		"src",
+		"README.md",
+		"FINDINGS.md",
+		"LICENSE"
+	],
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./web-bluetooth": {
+			"types": "./dist/web-bluetooth.d.ts",
+			"import": "./dist/web-bluetooth.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"types": "./dist/index.d.ts",
+	"main": "./dist/index.js",
+	"scripts": {
+		"build": "tsc -p tsconfig.build.json",
+		"test": "bun test test",
+		"check": "tsc --noEmit -p tsconfig.json",
+		"lint": "prettier --check .",
+		"format": "prettier --write .",
+		"prepublishOnly": "bun run check && bun run test && bun run build"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.4.4",
+		"@types/web-bluetooth": "^0.0.22",
+		"prettier": "^3.9.10",
+		"typescript": "^6.0.3"
+	},
+	"engines": {
+		"node": ">=18"
+	},
+	"publishConfig": {
+		"access": "public"
+	}
+}
