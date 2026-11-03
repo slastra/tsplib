@@ -11,11 +11,11 @@ TSPL itself is an open, documented language, and plenty of code already speaks i
 
 ## Hardware
 
-Verified on a **Labeer Y43BT** over BLE, at 203 dpi (8 dots/mm), on 4 × 6 in stock: text, rasters, and a 1-dot checkerboard all print clean. A 60 KB full-width raster transfers in under 3 seconds. [printrow](https://printrow.lastra.us) drives it through this library, from Chrome.
+Verified on a **Labeer Y43BT** over BLE, at 203 dpi (8 dots/mm), on 4 × 6 in and 2 × 1 in gap stock: text, rasters, and a 1-dot checkerboard all print clean. A 60 KB full-width raster transfers in under 3 seconds. [printrow](https://printrow.lastra.us) drives it through this library, from Chrome.
 
 The module advertises twice, as `Y43BT-XXXX` (classic Bluetooth) and `Y43BT-XXXX_LE`. Only the `_LE` one has the GATT services, so that is the one to pick in Chrome's chooser.
 
-The head prints at least the full 4 in (101.6 mm); its true width has not been measured past that. 2 × 1 in stock has printed but jammed on adhesive in the paper path, so small stock is not yet verified end to end.
+The head prints at least the full 4 in (101.6 mm); its true width has not been measured past that. A narrow label needs no `x` offset: the printer places it under the head from `SIZE` alone.
 
 **How to tell if your printer is this one.** Connect over BLE and look for service `ff00` with characteristics `ff02` (write) and `ff03` (notify). If subscribing to `ff03` immediately notifies `01 07` and `02 f4 00`, it is this module, whatever the case says.
 
@@ -45,15 +45,15 @@ await printJob(link, [async () => job], { onProgress: (done, total) => console.l
 
 `buildLabel` options:
 
-| Option | Default | |
-|---|---|---|
-| `widthMm`, `heightMm` | required | Label size. TSPL clips anything drawn past the width. |
-| `media` | `'gap'` | `'gap'`, `'mark'` (black mark, sent as `BLINE`) or `'continuous'`. |
-| `gapMm` | `3` | Gap or mark length. |
-| `density` | `8` | Burn darkness, 0 to 15. |
-| `copies` | `1` | Copies of this label, at no extra cost on the wire. |
-| `direction` | `0` | TSPL `DIRECTION`: `1` turns the label half a turn. |
-| `x`, `y` | `0` | Where the raster's top-left lands, in dots. |
+| Option                | Default  |                                                                    |
+| --------------------- | -------- | ------------------------------------------------------------------ |
+| `widthMm`, `heightMm` | required | Label size. TSPL clips anything drawn past the width.              |
+| `media`               | `'gap'`  | `'gap'`, `'mark'` (black mark, sent as `BLINE`) or `'continuous'`. |
+| `gapMm`               | `3`      | Gap or mark length.                                                |
+| `density`             | `8`      | Burn darkness, 0 to 15.                                            |
+| `copies`              | `1`      | Copies of this label, at no extra cost on the wire.                |
+| `direction`           | `0`      | TSPL `DIRECTION`: `1` turns the label half a turn.                 |
+| `x`, `y`              | `0`      | Where the raster's top-left lands, in dots.                        |
 
 `connect` options are `namePrefix` (default `'Y43BT'`), `maxChunk` (240), `creditTimeoutMs` (10000) and `onDisconnect`.
 

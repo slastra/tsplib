@@ -6,22 +6,22 @@ How the Y43BT's BLE interface was mapped, on 2026-11-03, with a Labeer Y43BT on 
 
 The printer is dual-mode and shows up twice:
 
-| Name | Address | Transport |
-|---|---|---|
-| `Y43BT-69B2` | `28:D4:1E:FA:69:B2` | classic Bluetooth |
-| `Y43BT-69B2_LE` | `E8:D4:1E:FA:69:B2` (random) | BLE |
+| Name            | Address                      | Transport         |
+| --------------- | ---------------------------- | ----------------- |
+| `Y43BT-69B2`    | `28:D4:1E:FA:69:B2`          | classic Bluetooth |
+| `Y43BT-69B2_LE` | `E8:D4:1E:FA:69:B2` (random) | BLE               |
 
 The LE advertisement lists service UUIDs `18f0` and `fee7` (the Tencent/WeChat service), and manufacturer data carrying the classic MAC.
 
 ## The GATT table
 
-| Service | Characteristics | What it turned out to be |
-|---|---|---|
-| `18f0` | `2af1` write, `2af0` notify | The usual home of TSPL on cheap BLE printers. **Accepts writes and does nothing.** No reply, no motor, no print. |
-| `ff00` | `ff02` write, `ff01` notify, `ff03` notify | **The printer.** TSPL on `ff02`, credit flow on `ff03`. |
-| `ff80` | `ff82` write, `ff81` notify | The BT module's AT command channel: anything else gets `\r\nERROR\r\n`. |
-| `49535343-fe7d-…` | ISSC transparent UART | Answers every write with `00 00 00 f7 01`, whatever was sent. |
-| `fff0`, `ff10`, `fee7` | assorted | Silent to everything tried. |
+| Service                | Characteristics                            | What it turned out to be                                                                                         |
+| ---------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `18f0`                 | `2af1` write, `2af0` notify                | The usual home of TSPL on cheap BLE printers. **Accepts writes and does nothing.** No reply, no motor, no print. |
+| `ff00`                 | `ff02` write, `ff01` notify, `ff03` notify | **The printer.** TSPL on `ff02`, credit flow on `ff03`.                                                          |
+| `ff80`                 | `ff82` write, `ff81` notify                | The BT module's AT command channel: anything else gets `\r\nERROR\r\n`.                                          |
+| `49535343-fe7d-…`      | ISSC transparent UART                      | Answers every write with `00 00 00 f7 01`, whatever was sent.                                                    |
+| `fff0`, `ff10`, `fee7` | assorted                                   | Silent to everything tried.                                                                                      |
 
 ## Finding the channel
 
@@ -54,10 +54,9 @@ A 112 mm ruler printed under that `SIZE` stopped right after its 101 mm tick. Th
 
 ## Media
 
-4 × 6 in gap stock prints cleanly. 2 × 1 in stock printed the start of a label and then jammed twice on adhesive in the paper path; after cleaning, 4 × 6 has been fine. Small stock still needs a clean run.
+4 × 6 in gap stock prints cleanly. 2 × 1 in stock first printed the start of a label and then jammed, twice, on adhesive left in the paper path. Once that was cleaned out it printed without issue from printrow, placed correctly with the raster at `x = 0`, so the printer positions a narrow label from `SIZE` itself.
 
 ## Still open
 
 - The true head width, which needs a `SIZE` wider than 4 in.
 - Any status query this printer answers, if one exists. The vendor app (Flashlabel Pro) would show it in an HCI snoop.
-- Whether a narrow label is positioned by the printer from `SIZE` or needs an `x` offset to sit under the head.
