@@ -17,7 +17,9 @@ The module advertises twice, as `Y43BT-XXXX` (classic Bluetooth) and `Y43BT-XXXX
 
 The head prints at least the full 4 in (101.6 mm); its true width has not been measured past that. A narrow label needs no `x` offset: the printer places it under the head from `SIZE` alone.
 
-Also verified on a **Core Innovations CTP800BD**, the same module family under the name `Shipping Printer-XXXX`, on 4 × 6 in gap stock with a full-width 124 KB raster. Two things differ. It grants ten credits on subscribing and never returns another, so it has to be driven with `credits: false`. And it runs classic and LE on one public address, which on Linux makes BlueZ connect over classic and fail; [FINDINGS.md](./FINDINGS.md#core-innovations-ctp800bd) has the BlueZ setting that fixes it.
+Also verified on a **Core Innovations CTP800BD**, the same module family under the name `Shipping Printer-XXXX`, on 4 × 6 in gap stock with a full-width 124 KB raster. Two things differ. It grants ten credits on subscribing and never returns another, so it is driven without credits. And it runs classic and LE on one public address, which on Linux makes BlueZ connect over classic and fail; [FINDINGS.md](./FINDINGS.md#core-innovations-ctp800bd) has the BlueZ setting that fixes it.
+
+Both are in the exported `PRINTERS` table, so a bare `connect()` offers either one in Chrome's chooser and picks the credit mode from the name it gets back. `link.printer` says which it was. To insist on one:
 
 ```ts
 const link = await connect({ namePrefix: 'Shipping Printer', credits: false });
@@ -61,7 +63,7 @@ await printJob(link, [async () => job], { onProgress: (done, total) => console.l
 | `direction`           | `0`      | TSPL `DIRECTION`: `1` turns the label half a turn.                 |
 | `x`, `y`              | `0`      | Where the raster's top-left lands, in dots.                        |
 
-`connect` options are `namePrefix` (default `'Y43BT'`), `maxChunk` (240), `creditTimeoutMs` (10000), `credits` (`true`; `false` sends without waiting for credits, for printers that never return them) and `onDisconnect`.
+`connect` options are `namePrefix` (default: every printer in `PRINTERS`), `maxChunk` (240), `creditTimeoutMs` (10000), `credits` (default: the picked printer's entry in `PRINTERS`, else `true`; `false` sends without waiting for credits, for printers that never return them) and `onDisconnect`. The link reports `printer` (the `PRINTERS` entry, or `null`) and `credits`.
 
 Any transport with a `send(bytes)` that resolves once the bytes are accepted can drive `printJob`, so a USB `/dev/usb/lpN` writer works as well as Bluetooth.
 

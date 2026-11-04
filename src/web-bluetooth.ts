@@ -1,5 +1,8 @@
 import { CreditGate, parseFlow } from './flow.js';
+import { PRINTERS, knownPrinter, type KnownPrinter } from './printers.js';
 import type { Link } from './transport.js';
+
+export { PRINTERS, knownPrinter, type KnownPrinter };
 
 /**
  * The module advertises `0x18f0` (write `2af1`), the service most cheap BLE
@@ -15,9 +18,11 @@ const SAFE_CHUNK = 20;
 
 export interface ConnectOptions {
 	/**
-	 * Device name prefix to match. The module advertises twice, `Y43BT-XXXX`
-	 * over classic Bluetooth and `Y43BT-XXXX_LE` over BLE; pick the `_LE` one
-	 * in the chooser, since that is the one with the GATT services.
+	 * Device name prefix to match. Left out, the chooser offers every printer in
+	 * {@link PRINTERS}, so one Connect reaches whichever is switched on.
+	 *
+	 * The Y43BT advertises twice, `Y43BT-XXXX` over classic Bluetooth and
+	 * `Y43BT-XXXX_LE` over BLE; the `_LE` one is the one with the GATT services.
 	 */
 	namePrefix?: string;
 	/**
@@ -36,6 +41,9 @@ export interface ConnectOptions {
 	 * eleventh write. With `false` the writes go out back to back, which that
 	 * printer takes without loss, but a jammed or empty printer then no longer
 	 * fails the send: there is no fault signal left.
+	 *
+	 * Left out, it follows the picked printer's entry in {@link PRINTERS}, and
+	 * is `true` for a printer not in it.
 	 */
 	credits?: boolean;
 	/** Fires if the printer drops the GATT link. */
@@ -45,6 +53,10 @@ export interface ConnectOptions {
 /** A connected printer. Extends {@link Link}, so it drives `printJob` directly. */
 export interface BluetoothLink extends Link {
 	readonly deviceName: string;
+	/** The known printer the device turned out to be, or null for any other. */
+	readonly printer: KnownPrinter | null;
+	/** Whether writes are metered by credits on this link. */
+	readonly credits: boolean;
 	/** The write size currently in use, in bytes. */
 	readonly chunkSize: number;
 	disconnect(): void;
@@ -76,15 +88,12 @@ export function isSupported(): boolean {
  * Must be called from a user gesture, per the Web Bluetooth spec.
  */
 export async function connect(options: ConnectOptions = {}): Promise<BluetoothLink> {
-	const {
-		namePrefix = 'Y43BT',
-		maxChunk = 240,
-		creditTimeoutMs = 10000,
-		credits = true,
-		onDisconnect
-	} = options;
+	const { namePrefix, maxChunk = 240, creditTimeoutMs = 10000, onDisconnect } = options;
+	const prefixes = namePrefix === undefined ? PRINTERS.map((p) => p.namePrefix) : [namePrefix];
 
-	const device = await pickDevice(namePrefix);
+	const device = await pickDevice(prefixes);
+	const printer = knownPrinter(device.name ?? '') ?? null;
+	const credits = options.credits ?? printer?.credits ?? true;
 	if (!device.gatt) throw new Error('device has no GATT server');
 	device.addEventListener('gattserverdisconnected', () => onDisconnect?.());
 
@@ -136,7 +145,9 @@ export async function connect(options: ConnectOptions = {}): Promise<BluetoothLi
 	}
 
 	return {
-		deviceName: device.name ?? namePrefix,
+		deviceName: device.name ?? prefixes[0],
+		printer,
+		credits,
 		get chunkSize() {
 			return chunk;
 		},
@@ -151,11 +162,15 @@ export async function connect(options: ConnectOptions = {}): Promise<BluetoothLi
 	};
 }
 
-async function pickDevice(namePrefix: string): Promise<BluetoothDevice> {
+async function pickDevice(prefixes: string[]): Promise<BluetoothDevice> {
+	const matching = (name = '') => prefixes.some((prefix) => name.startsWith(prefix));
 	if (navigator.bluetooth.getDevices) {
 		try {
+			// With more than one printer permitted, this takes the first, whether
+			// it is switched on or not. A caller that sees the connect fail can
+			// forget() it, and the next connect opens the chooser.
 			const known = await navigator.bluetooth.getDevices();
-			const matches = known.filter((d) => (d.name ?? '').startsWith(namePrefix));
+			const matches = known.filter((d) => matching(d.name));
 			// a dual-mode printer can leave both of its names permitted; the LE one
 			// is the one with the GATT services
 			const hit = matches.find((d) => d.name?.endsWith('_LE')) ?? matches[0];
@@ -165,7 +180,7 @@ async function pickDevice(namePrefix: string): Promise<BluetoothDevice> {
 		}
 	}
 	return navigator.bluetooth.requestDevice({
-		filters: [{ namePrefix }],
+		filters: prefixes.map((namePrefix) => ({ namePrefix })),
 		optionalServices: [SERVICE]
 	});
 }

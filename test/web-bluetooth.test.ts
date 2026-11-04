@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { connect } from '../src/web-bluetooth.js';
+import { PRINTERS, connect } from '../src/web-bluetooth.js';
 
 /**
  * A printer that behaves like the Y43BT on the wire: seven credits and a
@@ -11,7 +11,15 @@ function fakePrinter({
 	name = 'Y43BT-69B2_LE',
 	linkMtu = 244,
 	initialCredits = 7,
-	returnCredits = true
+	returnCredits = true,
+	// what the site already has permission for; empty means the chooser opens
+	permitted = [name.replace(/_LE$/, ''), name]
+}: {
+	name?: string;
+	linkMtu?: number;
+	initialCredits?: number;
+	returnCredits?: boolean;
+	permitted?: string[];
 } = {}) {
 	const writes: Uint8Array[] = [];
 	let flowListener: ((e: unknown) => void) | null = null;
@@ -61,13 +69,17 @@ function fakePrinter({
 			disconnect() {}
 		}
 	};
+	const chooser: { filters?: { namePrefix: string }[] }[] = [];
 	(globalThis as { navigator?: unknown }).navigator = {
 		bluetooth: {
-			getDevices: async () => [{ ...device, name: 'Y43BT-69B2' }, device],
-			requestDevice: async () => device
+			getDevices: async () => permitted.map((n) => (n === name ? device : { ...device, name: n })),
+			requestDevice: async (options: { filters?: { namePrefix: string }[] }) => {
+				chooser.push(options);
+				return device;
+			}
 		}
 	};
-	return { writes, maxInFlight: () => maxInFlight };
+	return { writes, chooser, maxInFlight: () => maxInFlight };
 }
 
 const job = (n: number) => Uint8Array.from({ length: n }, (_, i) => i & 0xff);
@@ -135,6 +147,39 @@ describe('connect', () => {
 		await link.send(bytes);
 		expect(link.chunkSize).toBe(20);
 		expect(joined(p.writes)).toEqual(bytes);
+	});
+
+	test('with no name given, the chooser offers every known printer', async () => {
+		const p = fakePrinter({ permitted: [] });
+		await connect();
+		expect(p.chooser[0].filters).toEqual(PRINTERS.map((x) => ({ namePrefix: x.namePrefix })));
+	});
+
+	test('with no name given, a picked Y43BT is metered by credits', async () => {
+		fakePrinter();
+		const link = await connect();
+		expect(link.printer?.name).toBe('Labeer Y43BT');
+		expect(link.credits).toBe(true);
+	});
+
+	test('with no name given, a picked CTP800BD goes unmetered and takes the whole job', async () => {
+		const p = fakePrinter({
+			name: 'Shipping Printer-B863',
+			initialCredits: 10,
+			returnCredits: false,
+			permitted: []
+		});
+		const link = await connect();
+		expect(link.printer?.name).toBe('Core Innovations CTP800BD');
+		expect(link.credits).toBe(false);
+		const bytes = job(240 * 50);
+		await link.send(bytes);
+		expect(joined(p.writes)).toEqual(bytes);
+	});
+
+	test('an explicit credits option beats the known printer', async () => {
+		fakePrinter({ name: 'Shipping Printer-B863', permitted: [] });
+		expect((await connect({ credits: true })).credits).toBe(true);
 	});
 
 	test('a printer that stops returning credits fails the send', async () => {

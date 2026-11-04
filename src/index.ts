@@ -28,3 +28,5 @@ export {
 export { parseFlow, CreditGate, type FlowMessage } from './flow.js';
 
 export { printJob, type Link, type PrintJobOptions } from './transport.js';
+
+export { PRINTERS, knownPrinter, type KnownPrinter } from './printers.js';
