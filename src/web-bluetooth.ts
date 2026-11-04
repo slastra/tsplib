@@ -29,6 +29,15 @@ export interface ConnectOptions {
 	maxChunk?: number;
 	/** How long to wait for the printer to return a credit before giving up. */
 	creditTimeoutMs?: number;
+	/**
+	 * Whether to meter writes by the credits on the flow channel. The Y43BT
+	 * returns one credit per write; the Core Innovations CTP800BD grants ten
+	 * on subscribing and never returns another, so metering it stalls on the
+	 * eleventh write. With `false` the writes go out back to back, which that
+	 * printer takes without loss, but a jammed or empty printer then no longer
+	 * fails the send: there is no fault signal left.
+	 */
+	credits?: boolean;
 	/** Fires if the printer drops the GATT link. */
 	onDisconnect?: () => void;
 }
@@ -67,7 +76,13 @@ export function isSupported(): boolean {
  * Must be called from a user gesture, per the Web Bluetooth spec.
  */
 export async function connect(options: ConnectOptions = {}): Promise<BluetoothLink> {
-	const { namePrefix = 'Y43BT', maxChunk = 240, creditTimeoutMs = 10000, onDisconnect } = options;
+	const {
+		namePrefix = 'Y43BT',
+		maxChunk = 240,
+		creditTimeoutMs = 10000,
+		credits = true,
+		onDisconnect
+	} = options;
 
 	const device = await pickDevice(namePrefix);
 	if (!device.gatt) throw new Error('device has no GATT server');
@@ -101,7 +116,7 @@ export async function connect(options: ConnectOptions = {}): Promise<BluetoothLi
 	async function sendNow(bytes: Uint8Array) {
 		let at = 0;
 		while (at < bytes.length) {
-			await gate.take(creditTimeoutMs);
+			if (credits) await gate.take(creditTimeoutMs);
 			const size = chunk;
 			try {
 				await writeChar.writeValueWithoutResponse(
@@ -110,7 +125,7 @@ export async function connect(options: ConnectOptions = {}): Promise<BluetoothLi
 			} catch (err) {
 				// Nothing went out, so the credit is still ours. An oversized write
 				// is the one failure worth retrying, smaller; anything else is real.
-				gate.grant(1);
+				if (credits) gate.grant(1);
 				if (size <= SAFE_CHUNK) throw err;
 				chunk = SAFE_CHUNK;
 				shrunk = true;

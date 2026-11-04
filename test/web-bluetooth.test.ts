@@ -114,6 +114,29 @@ describe('connect', () => {
 		expect(joined(p.writes)).toEqual(joined([a, b]));
 	});
 
+	test('with credits off, a printer that never returns any still takes the whole job', async () => {
+		// the CTP800BD: ten credits on subscribing, then none, ever
+		const p = fakePrinter({
+			name: 'Shipping Printer-B863',
+			initialCredits: 10,
+			returnCredits: false
+		});
+		const link = await connect({ namePrefix: 'Shipping Printer', credits: false });
+		expect(link.deviceName).toBe('Shipping Printer-B863');
+		const bytes = job(240 * 50);
+		await link.send(bytes);
+		expect(joined(p.writes)).toEqual(bytes);
+	});
+
+	test('with credits off, an oversized write still drops the link to 20 bytes', async () => {
+		const p = fakePrinter({ linkMtu: 20, returnCredits: false });
+		const link = await connect({ credits: false });
+		const bytes = job(1000);
+		await link.send(bytes);
+		expect(link.chunkSize).toBe(20);
+		expect(joined(p.writes)).toEqual(bytes);
+	});
+
 	test('a printer that stops returning credits fails the send', async () => {
 		fakePrinter({ returnCredits: false });
 		const link = await connect({ creditTimeoutMs: 20 });
