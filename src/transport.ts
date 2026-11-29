@@ -4,9 +4,10 @@
  * TSPL itself is transport-agnostic, so a USB `/dev/usb/lpN` writer or a
  * classic SPP socket drives `printJob` just as well.
  *
- * There is no status read. The Y43BT answered none of TSPL's (`~!T`, `ESC !?`)
- * or ESC/POS's status queries on any of its channels, so the link's own flow
- * control is the only fault signal there is.
+ * There is no status read at this level. Most of these printers answer none of
+ * TSPL's (`~!T`, `ESC !?`) or ESC/POS's status queries, so the link's own flow
+ * control is the only fault signal they have. The Web Bluetooth link adds
+ * `readStatus` for the one that does answer.
  */
 export interface Link {
 	send(bytes: Uint8Array): Promise<void>;

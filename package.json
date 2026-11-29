@@ -1,13 +1,15 @@
 {
 	"name": "@slastra/tsplib",
-	"version": "0.3.0",
-	"description": "TSPL raster label printing over BLE for printers that hide TSPL behind a credit-metered GATT channel (Labeer Y43BT, Core Innovations CTP800BD, and their white-label siblings). Job builder, 1-bit raster, and a Web Bluetooth transport.",
+	"version": "0.4.0",
+	"description": "TSPL raster label printing over BLE for printers that hide TSPL behind an undocumented GATT channel (Labeer Y43BT, Core Innovations CTP800BD, POLONO PM220S, and their white-label siblings). Job builder, 1-bit raster, status read, and a Web Bluetooth transport.",
 	"keywords": [
 		"tspl",
 		"labeer",
 		"y43bt",
 		"ctp800bd",
 		"core-innovations",
+		"polono",
+		"pm220s",
 		"thermal-printer",
 		"label-printer",
 		"shipping-label",

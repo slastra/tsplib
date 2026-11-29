@@ -1,4 +1,4 @@
-# Findings: Labeer Y43BT and Core Innovations CTP800BD over BLE
+# Findings: Labeer Y43BT, Core Innovations CTP800BD and POLONO PM220S over BLE
 
 How the Y43BT's BLE interface was mapped, on 2026-11-03, with a Labeer Y43BT on the bench and [bleak](https://github.com/hbldh/bleak) on Linux (BlueZ). Every claim below was checked on paper or on the wire.
 
@@ -89,3 +89,51 @@ After that it never sent anything else on `ff03`: no credit back after any write
 The printer runs classic and LE on the same public address, and its advertising flags (`0x02`) do not mark BR/EDR as unsupported. For a device like that, BlueZ's `Device1.Connect` picks BR/EDR: a classic bond always wins, and otherwise the "last seen" tie between the two bearers breaks toward classic. A `btmon` capture of Chrome's `gatt.connect()` shows HCI `Create Connection` (the BR/EDR page, `0x01|0x0005`), then SDP on PSM 1, then a disconnect about five seconds later, because there is no GATT over classic. Chrome reports `NetworkError: Unknown error when connecting to the device`.
 
 BlueZ 5.87 has a per-device `PreferredBearer` property, but only with `Experimental = true` in `/etc/bluetooth/main.conf`. With that on and the property set to `le` (and `Trusted` set to true), Chrome connected over LE and printed. A classic pairing from the desktop's Bluetooth settings also forces BR/EDR, so the printer should not be paired there.
+
+## POLONO PM220S
+
+Probed on 2026-11-28 with bleak on Linux, through BlueZ. A 2 in battery label printer, 203 dpi, sold with POLONO's own rolls, each of which carries an RFID tag.
+
+### The same layout, minus the flow channel
+
+It advertises as plain `PM220S`, with no per-unit suffix, on a public address shared by classic and LE, and its advertising flags are `0x02` again. So it needs the same `PreferredBearer = le` as the CTP800BD above. `Trusted` matters more than it looks: BlueZ recycles an untrusted device's entry between scans, and the bearer setting goes with it.
+
+| Service           | Characteristics                                   | What it turned out to be                            |
+| ----------------- | ------------------------------------------------- | --------------------------------------------------- |
+| `ff00`            | `ff02` write, `ff01` read + notify, `ff03` notify | **The printer.** TSPL on `ff02`, replies on `ff01`. |
+| `18f0`            | `2af1` write, `2af0` notify                       | Not tried: `ff02` worked first.                     |
+| `e7810a71-…`      | `bef8d6c9-…` write                                | Not tried.                                          |
+| `49535343-fe7d-…` | ISSC transparent UART                             | Not tried.                                          |
+
+`ff03` never notified anything: no credit grant and no write size on subscribing, and nothing during or after a job. BlueZ negotiated an ATT MTU of 517.
+
+### It answers
+
+Every reply comes as a notification on `ff01`.
+
+| Sent                    | Reply                                          | Meaning                                  |
+| ----------------------- | ---------------------------------------------- | ---------------------------------------- |
+| `ESC !?`                | `00`                                           | TSPL status byte: ready                  |
+| `ESC !?` during a print | `20`                                           | printing                                 |
+| `CONFIG?\r\n`           | `"CONFIG " 00 cb 00 00 03 00 01 1d 02 01 \r\n` | 203 dpi, hardware 0.3.0, firmware 1.29.2 |
+| `BATTERY?\r\n`          | `"BATTERY " 80 00 \r\n`                        | 80 % (BCD), not charging                 |
+
+`CONFIG?` and `BATTERY?` are the vendor app's own queries, and the layouts are the ones [olofj/p31s](https://github.com/olofj/p31s) documents for the P31S. `GETCHUNKSIZE`, `GETPRINTEDCOUNT` and `~!T` got no reply. Queries sent while a job is still arriving are answered once it has all arrived, not dropped.
+
+Only the two status values above have been seen. The lid and paper bits are TSPL's documented ones and have not been provoked.
+
+### Printing
+
+A 384 × 240 raster from `buildLabel` (`SIZE 48 mm, 30 mm`, `GAP 3 mm`, `DENSITY 8`, 11,617 bytes) with an edge border, rulers, text, a solid block, a 1-dot checkerboard and 1-dot lines went out as back-to-back 180-byte writes with no gating. It printed clean, dark and centered on a 50 × 30 mm label, so the 48 mm head sits in the middle of 50 mm stock. The transfer took about 3.6 s on the air, longer than the print itself. The same printer then printed from Chrome on Linux through [printrow](https://printrow.lastra.us), over Web Bluetooth.
+
+No handshake was needed. The vendor app's config for this model sets `isEncrypt` and `rfidProtocol`, but a plain TSPL job on a fresh connection prints.
+
+### Rolls without a tag
+
+The NIIMBOT B1 burns untagged stock at near-zero density, so this was the thing to rule out. A generic roll with no RFID tag printed from printrow as dark as POLONO's own. The printer was then switched off and on with that roll still loaded, so that nothing read from the tagged roll could carry over, and it printed the same again. Whatever the tag is for, the firmware (1.29.2) does not need it to print.
+
+### Still open
+
+- The fault bits of the status byte: lid open, out of paper.
+- Black-mark and continuous stock.
+- `BITMAP` mode 3 (QuickLZ), which the vendor app uses on this model and which would shorten the transfer.

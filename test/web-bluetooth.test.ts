@@ -12,6 +12,10 @@ function fakePrinter({
 	linkMtu = 244,
 	initialCredits = 7,
 	returnCredits = true,
+	// the PM220S says nothing on the flow channel, not even on subscribing
+	announces = true,
+	// what `ff01` notifies when a query is written, keyed by the query's text
+	replies = {},
 	// what the site already has permission for; empty means the chooser opens
 	permitted = [name.replace(/_LE$/, ''), name]
 }: {
@@ -19,6 +23,8 @@ function fakePrinter({
 	linkMtu?: number;
 	initialCredits?: number;
 	returnCredits?: boolean;
+	announces?: boolean;
+	replies?: Record<string, number[]>;
 	permitted?: string[];
 } = {}) {
 	const writes: Uint8Array[] = [];
@@ -32,14 +38,26 @@ function fakePrinter({
 	const flow = {
 		addEventListener: (_: string, fn: (e: unknown) => void) => (flowListener = fn),
 		async startNotifications() {
+			if (!announces) return;
 			emit(0x01, initialCredits);
 			emit(0x02, 0xf4, 0x00);
 		}
+	};
+	let replyListener: ((e: unknown) => void) | null = null;
+	const reply = {
+		addEventListener: (_: string, fn: (e: unknown) => void) => (replyListener = fn),
+		async startNotifications() {}
 	};
 	const write = {
 		async writeValueWithoutResponse(chunk: Uint8Array) {
 			if (chunk.length > linkMtu) throw new Error('GATT operation failed');
 			writes.push(chunk);
+			const answer = replies[String.fromCharCode(...chunk)];
+			if (answer)
+				setTimeout(() => {
+					const value = new DataView(Uint8Array.from(answer).buffer);
+					replyListener?.({ target: { value } });
+				}, 1);
 			maxInFlight = Math.max(maxInFlight, ++inFlight);
 			if (returnCredits)
 				setTimeout(() => {
@@ -60,6 +78,7 @@ function fakePrinter({
 							async getCharacteristic(c: number) {
 								if (c === 0xff02) return write;
 								if (c === 0xff03) return flow;
+								if (c === 0xff01) return reply;
 								throw new Error(`no characteristic ${c}`);
 							}
 						};
@@ -182,9 +201,84 @@ describe('connect', () => {
 		expect((await connect({ credits: true })).credits).toBe(true);
 	});
 
+	test('a picked PM220S goes unmetered at its own write size, with no word from the flow channel', async () => {
+		const p = fakePrinter({ name: 'PM220S', announces: false, permitted: [] });
+		const link = await connect();
+		expect(link.printer?.name).toBe('POLONO PM220S');
+		expect(link.credits).toBe(false);
+		expect(link.chunkSize).toBe(180);
+		const bytes = job(180 * 50 + 7);
+		await link.send(bytes);
+		expect(p.writes.every((w) => w.length <= 180)).toBe(true);
+		expect(joined(p.writes)).toEqual(bytes);
+	});
+
+	test('a PM220S on a link too small for its write size drops to 20 bytes', async () => {
+		const p = fakePrinter({ name: 'PM220S', announces: false, linkMtu: 20 });
+		const link = await connect();
+		const bytes = job(1000);
+		await link.send(bytes);
+		expect(link.chunkSize).toBe(20);
+		expect(joined(p.writes)).toEqual(bytes);
+	});
+
 	test('a printer that stops returning credits fails the send', async () => {
 		fakePrinter({ returnCredits: false });
 		const link = await connect({ creditTimeoutMs: 20 });
 		await expect(link.send(job(240 * 8))).rejects.toThrow(/stopped taking data/);
+	});
+});
+
+const STATUS = '\x1b!?';
+const CONFIG = 'CONFIG?\r\n';
+const pm220s = (replies: Record<string, number[]> = {}) =>
+	fakePrinter({ name: 'PM220S', announces: false, replies });
+
+describe('queries', () => {
+	test('readStatus returns the status byte', async () => {
+		pm220s({ [STATUS]: [0x20] });
+		expect(await (await connect()).readStatus()).toBe(0x20);
+	});
+
+	test('readConfig parses the versions out of CONFIG?', async () => {
+		const text = [...'CONFIG '].map((c) => c.charCodeAt(0));
+		pm220s({ [CONFIG]: [...text, 0x00, 0xcb, 0x00, 0, 3, 0, 1, 29, 2, 1, 0x0d, 0x0a] });
+		expect(await (await connect()).readConfig()).toEqual({
+			dpi: 203,
+			hardware: '0.3.0',
+			firmware: '1.29.2'
+		});
+	});
+
+	test('a printer that answers nothing is not asked', async () => {
+		const p = fakePrinter();
+		const link = await connect();
+		expect(await link.readStatus()).toBeNull();
+		expect(await link.readConfig()).toBeNull();
+		expect(p.writes).toEqual([]);
+	});
+
+	test('silence is null, not an error, and the link still prints after it', async () => {
+		const p = pm220s();
+		const link = await connect({ replyTimeoutMs: 10 });
+		expect(await link.readStatus()).toBeNull();
+		const bytes = job(400);
+		await link.send(bytes);
+		expect(joined(p.writes.slice(1))).toEqual(bytes);
+	});
+
+	test('a query waits behind a job instead of landing inside its bitmap', async () => {
+		const p = pm220s({ [STATUS]: [0x00] });
+		const link = await connect();
+		const bytes = new Uint8Array(900).fill(0xaa);
+		const [, status] = await Promise.all([link.send(bytes), link.readStatus()]);
+		expect(status).toBe(0);
+		expect(joined(p.writes)).toEqual(joined([bytes, Uint8Array.of(0x1b, 0x21, 0x3f)]));
+	});
+
+	test('a reply of the wrong shape is not taken for the status byte', async () => {
+		// the two-byte value `ff01` holds at rest, as a stray notification
+		pm220s({ [STATUS]: [0x00, 0x00] });
+		expect(await (await connect({ replyTimeoutMs: 10 })).readStatus()).toBeNull();
 	});
 });
