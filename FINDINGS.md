@@ -56,6 +56,8 @@ A 112 mm ruler printed under that `SIZE` stopped right after its 101 mm tick. Th
 
 4 × 6 in gap stock prints cleanly. 2 × 1 in stock first printed the start of a label and then jammed, twice, on adhesive left in the paper path. Once that was cleaned out it printed without issue from printrow, placed correctly with the raster at `x = 0`, so the printer positions a narrow label from `SIZE` itself.
 
+On 2 × 1 in stock the Y43BT prints about 2 mm low, every label alike; a CTP800BD prints the same job where it's drawn. TSPL's `SHIFT -16` made no difference on the Y43BT, so it seems to ignore `SHIFT`; moving the raster up 16 rows inside the label fixes it.
+
 ## Still open
 
 - The true head width, which needs a `SIZE` wider than 4 in.
